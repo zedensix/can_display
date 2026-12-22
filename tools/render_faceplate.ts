@@ -1,7 +1,7 @@
-// Renders the bar's printable parts to faceplate/bar/stl/<part>.stl,
-// pictures of them to faceplate/bar/renders/*.png, the bar with every
-// module in place to faceplate/bar/renders/bar.scad, and the dimensions
-// they're built from to faceplate/data/dimensions.json, which the wiring
+// Renders each model's (the bar, the pod) printable parts to
+// faceplate/<model>/stl/<part>.stl, pictures of them to
+// faceplate/<model>/renders/*.png, the model with every module in place to
+// faceplate/<model>/renders/<model>.scad, and the dimensions they're built from to faceplate/data/dimensions.json, which the wiring
 // page's Dimensions tab shows.
 //
 // The STLs come from OpenSCAD compiled to WebAssembly (openscad-wasm),
@@ -9,16 +9,14 @@
 // (mise.toml): the WebAssembly build has no GL context to draw with.
 // Run through `mise run faceplate`.
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOpenSCAD } from "openscad-wasm";
 import type { ScadObject } from "scad-js";
 import { union } from "scad-js";
-import { bar, barBase, front, parts, vars } from "../faceplate";
+import { bar, barBase, front, models, pod, vars } from "../faceplate";
 import { checked, config } from "../faceplate/shared/config";
-
-const OUT = join("faceplate", "bar");
 
 type Picture = { object: ScadObject; rotation: number[]; colors?: boolean };
 
@@ -27,25 +25,47 @@ type Picture = { object: ScadObject; rotation: number[]; colors?: boolean };
  * (OpenSCAD fits the distance), and whether to keep colors (preview mode)
  * rather than render the mesh.
  */
-const pictures: Record<string, Picture> = {
-  "bar-front": { object: bar.assembly.rotate([0, 180, 0]), rotation: [70, 0, 20], colors: true }, // what shows in the car
-  "bar-inside": { object: bar.inside, rotation: [40, 0, 20], colors: true }, // the lid off: every module in place
-  "bar-shell-back": { object: bar.shell, rotation: [55, 0, 25] }, // as it sits on the bed
-  "bar-lid": { object: parts["bar-lid"], rotation: [55, 0, 25] }, // as it sits on the bed: the skirt, the Pico's standoffs
-  "bar-base": { object: parts["bar-base"], rotation: [55, 0, 25] }, // as it sits on the bed, standing on its front edge
-  // Clipped into its base, what shows in the car: a hook up each end, over the top.
-  "bar-on-base": {
-    object: union(bar.assembly, barBase.object.color("tomato")).rotate([0, 180, 0]),
-    rotation: [70, 0, 20],
-    colors: true,
+const pictures: Record<string, Record<string, Picture>> = {
+  bar: {
+    "bar-front": { object: bar.assembly.rotate([0, 180, 0]), rotation: [70, 0, 20], colors: true }, // what shows in the car
+    "bar-inside": { object: bar.inside, rotation: [40, 0, 20], colors: true }, // the lid off: every module in place
+    "bar-shell-back": { object: bar.shell, rotation: [55, 0, 25] }, // as it sits on the bed
+    "bar-lid": { object: models.bar["bar-lid"], rotation: [55, 0, 25] }, // as it sits on the bed: the skirt, the Pico's standoffs
+    "bar-base": { object: models.bar["bar-base"], rotation: [55, 0, 25] }, // as it sits on the bed, standing on its front edge
+    // Clipped into its base, what shows in the car: a hook up each end, over the top.
+    "bar-on-base": {
+      object: union(bar.assembly, barBase.object.color("tomato")).rotate([0, 180, 0]),
+      rotation: [70, 0, 20],
+      colors: true,
+    },
+  },
+  pod: {
+    "pod-front": { object: pod.assembly(false).rotate([0, 180, 0]), rotation: [70, 0, 20], colors: true }, // what shows in the car, and what goes in the duct
+    "pod-open": { object: pod.assembly(true).rotate([90, 0, 0]), rotation: [65, 0, 50], colors: true }, // the face and the can cut open
+    "pod-face-back": { object: models.pod["pod-face"], rotation: [40, 0, 20] }, // as it sits on the bed
+    "pod-can": { object: models.pod["pod-can"], rotation: [50, 0, 25] }, // as it sits on the bed, the funnel up
+    "pod-sled": {
+      object: union(
+        models.pod["pod-sled-pico"].translate([-42, 0, 0]),
+        models.pod["pod-sled-can"].translate([42, -90, 0]),
+      ),
+      rotation: [45, 0, 15],
+    }, // both halves on the bed
   },
 };
 
 async function renderStl(source: string, path: string): Promise<void> {
   const openscad = (await createOpenSCAD()).getInstance();
   openscad.FS.writeFile("/part.scad", source);
-  // Binary STL: a fifth of the ASCII one's size.
-  const exitCode = openscad.callMain(["/part.scad", "--export-format", "binstl", "-o", "/part.stl"]);
+  // Binary STL: a fifth of the ASCII one's size. Manifold: seconds where the default backend takes minutes on a honeycomb.
+  const exitCode = openscad.callMain([
+    "/part.scad",
+    "--backend=manifold",
+    "--export-format",
+    "binstl",
+    "-o",
+    "/part.stl",
+  ]);
   if (exitCode !== 0) throw new Error(`openscad-wasm exited with ${exitCode} on ${path}`);
   await Bun.write(path, openscad.FS.readFile("/part.stl"));
 }
@@ -87,24 +107,32 @@ const dimensions = {
 };
 await Bun.write(join("faceplate", "data", "dimensions.json"), `${JSON.stringify(dimensions, null, 2)}\n`);
 
-// The bar as OpenSCAD source, to turn around in its window (`mise run bar`).
-await Bun.write(
-  join(OUT, "renders", "bar.scad"),
-  `// Written by tools/render_faceplate.ts (mise run faceplate): don't edit. Preview (F5) keeps the colors.\n${bar.assembly.serialize(vars)}`,
-);
+// Each model as OpenSCAD source, to turn around in its window (`mise run bar`, `mise run pod`).
+for (const [model, assembly] of Object.entries({ bar: bar.assembly, pod: pod.assembly(true) })) {
+  await Bun.write(
+    join("faceplate", model, "renders", `${model}.scad`),
+    `// Written by tools/render_faceplate.ts (mise run faceplate): don't edit. Preview (F5) keeps the colors.\n${assembly.serialize(vars)}`,
+  );
+}
 
-for (const [name, part] of Object.entries(parts)) {
-  console.log(`faceplate: rendering ${name}.stl...`);
-  await renderStl(part.serialize(vars), join(OUT, "stl", `${name}.stl`));
+for (const [model, parts] of Object.entries(models)) {
+  for (const [name, part] of Object.entries(parts)) {
+    console.log(`faceplate: rendering ${name}.stl...`);
+    await renderStl(part.serialize(vars), join("faceplate", model, "stl", `${name}.stl`));
+  }
 }
 
 const tempDir = await mkdtemp(join(tmpdir(), "faceplate-"));
 try {
-  for (const [name, picture] of Object.entries(pictures)) {
-    console.log(`faceplate: rendering ${name}.png...`);
-    const scadPath = join(tempDir, `${name}.scad`);
-    await writeFile(scadPath, picture.object.serialize(vars));
-    await renderPicture(scadPath, picture.rotation, picture.colors ?? false, join(OUT, "renders", `${name}.png`));
+  for (const [model, named] of Object.entries(pictures)) {
+    await mkdir(join("faceplate", model, "renders"), { recursive: true });
+    for (const [name, picture] of Object.entries(named)) {
+      console.log(`faceplate: rendering ${name}.png...`);
+      const scadPath = join(tempDir, `${name}.scad`);
+      await writeFile(scadPath, picture.object.serialize(vars));
+      const path = join("faceplate", model, "renders", `${name}.png`);
+      await renderPicture(scadPath, picture.rotation, picture.colors ?? false, path);
+    }
   }
 } finally {
   await rm(tempDir, { recursive: true, force: true });

@@ -47,6 +47,7 @@
 - [x] Source selector in the settings (Data source: BLE / CAN), applied by a reboot when leaving the page; the MCP2515 can stay wired in BLE, the rows needing the dongle are dimmed with CAN
 - [ ] Converter: cut its ears off flush with the box
 - [x] Encoder: header pads torn off, 4 wires soldered on its legs (C to GND, the button leg next to R1 to GP4; no bridge: the board already ties C to the button's other leg, a bridge shorts it), hot glue over them; A on GP3 and B on GP2 for the right direction; remove R2 and R3 (the floating + ties A and B through 20K: every other detent lost)
+- [ ] Vent pod (`faceplate/pod`), first print: check the face in the vent's ring (its ears' angle, `pod.earAngle`), the duct's room behind (57 mm and the plug), the knob's room under the window, the wires' room
 - [ ] Mounting in the car: print the bar's base, check the bar clicks in and the lips hold it, then tape it to the shroud
 - [x] AFR off the throttle: throttle (PID 0x11) read with the rest, the AFR (lean in the deceleration fuel cut) drawn white with no alarm while the throttle is closed (session minimum + 5%) and 1s after it opens
 - [ ] Check in the car: AFR white without blinking when lifting off, red if lean with the pedal down
