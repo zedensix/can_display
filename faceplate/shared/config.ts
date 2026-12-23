@@ -6,10 +6,11 @@
 // The display and the encoder are given in the front's frame (front.ts):
 // the display in portrait (240 wide, 320 tall), the encoder below it,
 // seen from the back: x across (0 in the middle, + to the right), y up (0
-// at the display board's top edge). The bar turns them to landscape.
+// at the display board's top edge). The bar and the pod turn them to landscape.
 
 import { bar, enclosure } from "../bar/config";
 import measured from "../data/measured.json";
+import { pod } from "../pod/config";
 
 const defaults = {
   display: {
@@ -86,6 +87,7 @@ const defaults = {
   },
   enclosure,
   bar,
+  pod,
   clearance: 0.3, // play around each pocket and hole, each side
 };
 

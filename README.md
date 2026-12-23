@@ -107,7 +107,9 @@ The full pin map and power: [docs/wiring.md](docs/wiring.md).
 One long, thin box on the steering column's shroud: the display in the middle with the Pico
 behind it, the encoder and the CAN board either side. It clips into a base, the only part
 taped to the car. Modeled in TypeScript (scad-js) from the modules' measured dimensions, it
-prints without supports and comes out as STLs with `mise run faceplate`. The wiring page's
+prints without supports and comes out as STLs with `mise run faceplate`. A second one, not
+printed yet, goes in the driver's round air vent instead of a 52 mm gauge
+([faceplate/pod](faceplate/pod/README.md)). The wiring page's
 Dimensions tab is where the measurements go in. More in
 [faceplate/README.md](faceplate/README.md).
 
